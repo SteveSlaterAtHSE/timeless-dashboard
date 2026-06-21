@@ -1,10 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import {
-  CompanyLayout,
-  OrderLayout,
+  OrderDashboardLayout,
   OrderStatusLayout,
 } from "@/config/schemas/filemaker/client";
+function callFMScript(scriptName: string, param = "") {
+  const fm = (window as any).FileMaker;
+  if (!fm) return;
+  try { fm.PerformScript(scriptName, param); } catch {}
+}
+
 function openOrderInFM(orderNumber: string | number) {
   const fm = (window as any).FileMaker;
   console.log("FileMaker object:", fm);
@@ -107,22 +112,35 @@ export function OrdersPage() {
   const [companyFilter, setCompanyFilter] = useState("");
   const [sortField, setSortField] = useState<SortField>("OrderDate");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [showAll, setShowAll] = useState(false);
 
-  const ordersQ = useQuery({
-    queryKey: ["orders"],
-    queryFn: () => OrderLayout.listAll({ limit: 1000 }),
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  const activeQ = useQuery({
+    queryKey: ["orders-active"],
+    queryFn: () => OrderDashboardLayout.findAll({
+      query: [
+        { fkOrderStatus: "=*" },
+        { fkOrderStatus: "8", omit: "true" },
+        { fkOrderStatus: "9", omit: "true" },
+      ],
+      limit: 1000,
+    }),
     staleTime: Infinity,
   });
+
+  const allQ = useQuery({
+    queryKey: ["orders-all"],
+    queryFn: () => OrderDashboardLayout.listAll({ limit: 1000 }),
+    staleTime: Infinity,
+    enabled: showAll,
+  });
+
+  const ordersQ = showAll ? allQ : activeQ;
 
   const statusesQ = useQuery({
     queryKey: ["order-statuses"],
     queryFn: () => OrderStatusLayout.listAll({ limit: 100 }),
-    staleTime: Infinity,
-  });
-
-  useQuery({
-    queryKey: ["companies"],
-    queryFn: () => CompanyLayout.listAll({ limit: 500 }),
     staleTime: Infinity,
   });
 
@@ -190,6 +208,11 @@ export function OrdersPage() {
     });
   }, [ordersQ.data, search, statusFilter, companyFilter, statusMap, sortField, sortDir]);
 
+  const filteredTotal = useMemo(
+    () => sorted.reduce((sum, r) => sum + Number(r.fieldData.Subtotal || 0), 0),
+    [sorted]
+  );
+
   const toggleSort = (field: SortField) => {
     if (sortField === field) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     else {
@@ -247,7 +270,15 @@ export function OrdersPage() {
           placeholder="Search Order # or PO #"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ ...selectStyle, minWidth: 190 }}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+          style={{
+            ...selectStyle,
+            minWidth: 190,
+            outline: "none",
+            border: `1px solid ${searchFocused ? NAVY : GRAY_MID}`,
+            boxShadow: searchFocused ? `0 0 0 2px ${NAVY}33` : "none",
+          }}
         />
         <select
           value={statusFilter}
@@ -273,6 +304,14 @@ export function OrdersPage() {
             </option>
           ))}
         </select>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: TEXT, cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={showAll}
+            onChange={(e) => { setShowAll(e.target.checked); setStatusFilter(""); }}
+          />
+          Show invoiced &amp; cancelled
+        </label>
         <button
           onClick={() => {
             setSearch("");
@@ -293,9 +332,38 @@ export function OrdersPage() {
           Clear
         </button>
         <div style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: "#8089A0" }}>
-          {sorted.length} order{sorted.length !== 1 ? "s" : ""}
-        </span>
+        <button
+          onClick={() => callFMScript("WV New Order")}
+          style={{
+            padding: "7px 14px",
+            borderRadius: 5,
+            fontSize: 12,
+            fontWeight: 600,
+            border: "none",
+            background: GOLD,
+            color: "#fff",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          + New Order
+        </button>
+        <button
+          onClick={() => callFMScript("WV Export Orders", sorted.map(r => r.recordId).join("\r"))}
+          style={{
+            padding: "7px 14px",
+            borderRadius: 5,
+            fontSize: 12,
+            fontWeight: 600,
+            border: `1px solid ${NAVY}`,
+            background: "#fff",
+            color: NAVY,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          ↓ Export
+        </button>
       </div>
 
       {/* Table */}
@@ -373,6 +441,16 @@ export function OrdersPage() {
               })
             )}
           </tbody>
+          <tfoot>
+            <tr style={{ background: NAVY }}>
+              <td colSpan={7} style={{ padding: "9px 10px", color: "#fff", fontWeight: 600, fontSize: 12.5, textAlign: "right" }}>
+                {sorted.length} order{sorted.length !== 1 ? "s" : ""} total
+              </td>
+              <td style={{ padding: "9px 10px", color: GOLD, fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>
+                {formatCurrency(filteredTotal)}
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

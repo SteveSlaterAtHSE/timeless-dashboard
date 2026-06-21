@@ -8,7 +8,14 @@ import { z } from "zod/v4";
 // @generated
 // prettier-ignore
 export const ZOrderStatus = z.object({
+    "CreatedAccount": z.string(),
+    "CreatedName": z.string(),
+    "CreatedTimestamp": z.string(),
+    "ModifiedAccount": z.string(),
+    "ModifiedName": z.string(),
+    "ModifiedTimestamp": z.string(),
     "pkOrderStatus": z.union([z.string(), z.number()]),
+    "ScriptName": z.string(),
     "Status": z.string(),
     "StatusCode": z.union([z.string(), z.number()]),
   });

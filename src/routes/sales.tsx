@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { OrderLayout } from "@/config/schemas/filemaker/client";
+import { OrderDashboardLayout } from "@/config/schemas/filemaker/client";
 
 const NAVY = "#1A2B4C";
 const BLUE = "#2E4D8A";
@@ -128,8 +128,8 @@ export function SalesPage() {
   const [companyFilter, setCompanyFilter] = useState("");
 
   const ordersQ = useQuery({
-    queryKey: ["orders"],
-    queryFn: () => OrderLayout.listAll({ limit: 1000 }),
+    queryKey: ["orders-all"],
+    queryFn: () => OrderDashboardLayout.listAll({ limit: 1000 }),
     staleTime: Infinity,
   });
 
@@ -207,7 +207,7 @@ export function SalesPage() {
   const byRep = useMemo(() => {
     const map: Record<string, { orders: number; total: number }> = {};
     filteredOrders.forEach((r) => {
-      const name = r.fieldData["order_QBLINKTIMELESS~SalesRep::qbFullName"];
+      const name = r.fieldData["order_company_QBLINKTIMELESS~SalesRepListID::qbFullName"];
       if (!name) return;
       if (!map[name]) map[name] = { orders: 0, total: 0 };
       map[name].orders += 1;
@@ -511,7 +511,7 @@ export function SalesPage() {
                   marginBottom: 10,
                 }}
               >
-                order_QBLINKTIMELESS~SalesRep::qbFullName
+                order_company_QBLINKTIMELESS~SalesRepListID::qbFullName
               </code>
               <p style={{ margin: "0 0 4px" }}>Then re-run:</p>
               <code style={{ background: GRAY_LIGHT, padding: "4px 8px", borderRadius: 4, fontSize: 11 }}>

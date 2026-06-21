@@ -13,6 +13,7 @@
       "connectedFileName": "TImeless"
     },
     "layouts": [
+      { "layoutName": "DataAPIPortal", "schemaName": "OrderDashboard" },
       { "layoutName": "Orders WebD", "schemaName": "Order" },
       { "layoutName": "Company Raw", "schemaName": "Company" },
       { "layoutName": "ORDERSTATUS", "schemaName": "OrderStatus" },
