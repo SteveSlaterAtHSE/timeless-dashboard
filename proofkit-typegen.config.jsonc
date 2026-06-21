@@ -1,0 +1,23 @@
+{
+	"$schema": "https://proofkit.proof.sh/typegen-config-schema.json",
+	"config": {
+    "type": "fmdapi",
+    "path": "./src/config/schemas/filemaker",
+    "clearOldFiles": true,
+    "clientSuffix": "Layout",
+    "validator": "zod/v4",
+    "webviewerScriptName": "ExecuteDataApi",
+    "fmMcp": {
+      "enabled": true,
+      "baseUrl": "http://127.0.0.1:1365",
+      "connectedFileName": "TImeless"
+    },
+    "layouts": [
+      { "layoutName": "Orders WebD", "schemaName": "Order" },
+      { "layoutName": "Company Raw", "schemaName": "Company" },
+      { "layoutName": "ORDERSTATUS", "schemaName": "OrderStatus" },
+      { "layoutName": "Sales Reps", "schemaName": "SalesRep" },
+      { "layoutName": "Order Raw", "schemaName": "OrderRaw" }
+    ]
+  }
+}
