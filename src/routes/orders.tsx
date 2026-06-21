@@ -63,6 +63,13 @@ function getStatusColor(name: string): string {
   return STATUS_COLORS[name] ?? "#2E4D8A";
 }
 
+function isLate(fkOrderStatus: string | number, dateShipCancel: string): boolean {
+  const cancelMs = parseFMDateToMs(String(dateShipCancel));
+  if (!cancelMs) return false;
+  if ([7, 8, 9].includes(Number(fkOrderStatus))) return false; // Shipped, Invoiced, Cancelled
+  return cancelMs < Date.now();
+}
+
 function parseFMDateToMs(val: string): number {
   if (!val) return 0;
   const s = val.trim();
@@ -423,43 +430,65 @@ export function OrdersPage() {
                 const statusName =
                   STATUS_MAP[String(f.fkOrderStatus)] ?? String(f.fkOrderStatus);
                 const statusColor = getStatusColor(statusName);
-                const bg = i % 2 === 0 ? "#fff" : GRAY_LIGHT;
+                const late = isLate(f.fkOrderStatus, String(f.DateShipCancel));
+                const bgNormal = i % 2 === 0 ? "#fff" : GRAY_LIGHT;
+                const bg = late ? "#FFF0F0" : bgNormal;
+                const bgHover = late ? "#FFE0E0" : "#EAF0FB";
 
                 return (
                   <tr
                     key={r.recordId}
                     style={{ background: bg, cursor: "pointer" }}
                     onClick={() => openOrderInFM(f.OrderNumber)}
-                    onMouseEnter={(e) =>
-                      (e.currentTarget.style.background = "#EAF0FB")
-                    }
-                    onMouseLeave={(e) =>
-                      (e.currentTarget.style.background = bg)
-                    }
+                    onMouseEnter={(e) => (e.currentTarget.style.background = bgHover)}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = bg)}
                   >
-                    <td style={{ ...tdBase, fontWeight: 700 }}>{f.OrderNumber}</td>
+                    <td style={{ ...tdBase, fontWeight: 700, borderLeft: late ? "3px solid #C0392B" : "3px solid transparent" }}>
+                      {f.OrderNumber}
+                    </td>
                     <td style={tdBase}>{f.PONumber || "—"}</td>
                     <td style={tdBase}>{f.ShipToCompanyName || "—"}</td>
                     <td style={tdBase}>{formatDate(f.OrderDate)}</td>
                     <td style={tdBase}>{formatDate(f.DateShipStart)}</td>
-                    <td style={tdBase}>{formatDate(f.DateShipCancel)}</td>
                     <td style={tdBase}>
-                      <span
-                        style={{
-                          display: "inline-block",
-                          padding: "3px 10px",
-                          borderRadius: 12,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: "#fff",
-                          background: statusColor,
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {statusName || "—"}
-                      </span>
+                      {late ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span style={{
+                            display: "inline-block",
+                            background: "#C0392B",
+                            color: "#fff",
+                            fontSize: 10,
+                            fontWeight: 700,
+                            padding: "2px 7px",
+                            borderRadius: 10,
+                            letterSpacing: 0.5,
+                            whiteSpace: "nowrap",
+                          }}>
+                            ⚠ LATE
+                          </span>
+                          <span style={{ fontSize: 11, color: "#C0392B" }}>{formatDate(f.DateShipCancel)}</span>
+                        </div>
+                      ) : formatDate(f.DateShipCancel)}
                     </td>
-                    <td style={{ ...tdBase, fontWeight: 700 }}>
+                    <td style={tdBase}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span
+                          style={{
+                            display: "inline-block",
+                            padding: "3px 10px",
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: "#fff",
+                            background: statusColor,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {statusName || "—"}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ ...tdBase, fontWeight: 700, color: late ? "#C0392B" : "inherit" }}>
                       {formatCurrency(f.Subtotal)}
                     </td>
                   </tr>
