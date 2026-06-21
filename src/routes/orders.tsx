@@ -1,9 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import {
   OrderDashboardLayout,
-  OrderStatusLayout,
 } from "@/config/schemas/filemaker/client";
+
+// Hardcoded — statuses never change, eliminates a Data API call on load
+const STATUS_MAP: Record<string, string> = {
+  "1": "Created",
+  "2": "Rep Submitted",
+  "3": "Hold",
+  "4": "Accepted",
+  "5": "In Production",
+  "6": "Ready to Ship",
+  "7": "Shipped",
+  "8": "Invoiced",
+  "9": "Cancelled",
+};
 function callFMScript(scriptName: string, param = "") {
   const fm = (window as any).FileMaker;
   if (!fm) return;
@@ -116,6 +128,9 @@ export function OrdersPage() {
 
   const [searchFocused, setSearchFocused] = useState(false);
 
+  const queryClient = useQueryClient();
+
+  // Fast query — active orders only (excludes invoiced & cancelled)
   const activeQ = useQuery({
     queryKey: ["orders-active"],
     queryFn: () => OrderDashboardLayout.findAll({
@@ -129,6 +144,7 @@ export function OrdersPage() {
     staleTime: Infinity,
   });
 
+  // Full query — only fetches when showAll is checked; shared with Sales tab cache
   const allQ = useQuery({
     queryKey: ["orders-all"],
     queryFn: () => OrderDashboardLayout.listAll({ limit: 1000 }),
@@ -136,25 +152,22 @@ export function OrdersPage() {
     enabled: showAll,
   });
 
-  const ordersQ = showAll ? allQ : activeQ;
+  // If orders-all is already cached (e.g. user visited Sales first), use it filtered
+  const cachedAll = queryClient.getQueryData(["orders-all"]) as typeof allQ.data | undefined;
 
-  const statusesQ = useQuery({
-    queryKey: ["order-statuses"],
-    queryFn: () => OrderStatusLayout.listAll({ limit: 100 }),
-    staleTime: Infinity,
-  });
-
-  const statusMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    statusesQ.data?.forEach((r) => {
-      map[String(r.fieldData.pkOrderStatus)] = r.fieldData.Status;
-    });
-    return map;
-  }, [statusesQ.data]);
+  const ordersQ = {
+    data: showAll
+      ? allQ.data
+      : activeQ.data
+        ?? cachedAll?.filter(r => Number(r.fieldData.fkOrderStatus) !== 8 && Number(r.fieldData.fkOrderStatus) !== 9),
+    isLoading: showAll ? allQ.isLoading : activeQ.isLoading && !cachedAll,
+    isError: showAll ? allQ.isError : activeQ.isError && !cachedAll,
+    error: showAll ? allQ.error : activeQ.error,
+  };
 
   const statusOptions = useMemo(
-    () => [...new Set(Object.values(statusMap))].filter(Boolean).sort(),
-    [statusMap]
+    () => Object.values(STATUS_MAP).filter(v => showAll || !["Invoiced", "Cancelled"].includes(v)).sort(),
+    [showAll]
   );
 
   const companyOptions = useMemo(
@@ -183,7 +196,7 @@ export function OrdersPage() {
 
     if (statusFilter) {
       rows = rows.filter(
-        (r) => statusMap[String(r.fieldData.fkOrderStatus)] === statusFilter
+        (r) => STATUS_MAP[String(r.fieldData.fkOrderStatus)] === statusFilter
       );
     }
 
@@ -206,7 +219,7 @@ export function OrdersPage() {
       const bs = String(bv);
       return sortDir === "asc" ? as.localeCompare(bs) : bs.localeCompare(as);
     });
-  }, [ordersQ.data, search, statusFilter, companyFilter, statusMap, sortField, sortDir]);
+  }, [ordersQ.data, search, statusFilter, companyFilter, STATUS_MAP, sortField, sortDir]);
 
   const filteredTotal = useMemo(
     () => sorted.reduce((sum, r) => sum + Number(r.fieldData.Subtotal || 0), 0),
@@ -233,7 +246,7 @@ export function OrdersPage() {
     </th>
   );
 
-  if (ordersQ.isLoading || statusesQ.isLoading) {
+  if (ordersQ.isLoading) {
     return (
       <div style={{ padding: 40, textAlign: "center", color: "#8089A0", fontSize: 14 }}>
         Loading orders…
@@ -332,44 +345,57 @@ export function OrdersPage() {
           Clear
         </button>
         <div style={{ flex: 1 }} />
-        <button
-          onClick={() => callFMScript("WV New Order")}
-          style={{
-            padding: "7px 14px",
-            borderRadius: 5,
-            fontSize: 12,
-            fontWeight: 600,
-            border: "none",
-            background: GOLD,
-            color: "#fff",
-            cursor: "pointer",
-            whiteSpace: "nowrap",
-          }}
-        >
-          + New Order
-        </button>
-        <button
-          onClick={() => callFMScript("WV Export Orders", sorted.map(r => r.recordId).join("\r"))}
-          style={{
-            padding: "7px 14px",
-            borderRadius: 5,
-            fontSize: 12,
-            fontWeight: 600,
-            border: `1px solid ${NAVY}`,
-            background: "#fff",
-            color: NAVY,
-            cursor: "pointer",
-            whiteSpace: "nowrap",
-          }}
-        >
-          ↓ Export
-        </button>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              onClick={() => callFMScript("WV New Order")}
+              style={{
+                padding: "7px 14px",
+                borderRadius: 5,
+                fontSize: 12,
+                fontWeight: 600,
+                border: "none",
+                background: GOLD,
+                color: "#fff",
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              + New Order
+            </button>
+            <button
+              onClick={() => callFMScript("WV Export Orders", sorted.map(r => r.recordId).join("\r"))}
+              style={{
+                padding: "7px 14px",
+                borderRadius: 5,
+                fontSize: 12,
+                fontWeight: 600,
+                border: `1px solid ${NAVY}`,
+                background: "#fff",
+                color: NAVY,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              ↓ Export
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Table */}
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
           <thead>
+            <tr>
+              <td colSpan={6} style={{ padding: 0 }} />
+              <td style={{ padding: "6px 10px", background: NAVY, color: "#fff", fontWeight: 600, fontSize: 12, borderRadius: "4px 0 0 4px" }}>
+                {sorted.length} order{sorted.length !== 1 ? "s" : ""}
+              </td>
+              <td style={{ padding: "6px 10px", background: NAVY, color: GOLD, fontWeight: 700, fontSize: 12, whiteSpace: "nowrap", borderRadius: "0 4px 4px 0" }}>
+                {formatCurrency(filteredTotal)}
+              </td>
+            </tr>
             <tr>
               <SortTh field="OrderNumber" label="Order #" />
               <th style={thBase}>PO #</th>
@@ -395,7 +421,7 @@ export function OrdersPage() {
               sorted.map((r, i) => {
                 const f = r.fieldData;
                 const statusName =
-                  statusMap[String(f.fkOrderStatus)] ?? String(f.fkOrderStatus);
+                  STATUS_MAP[String(f.fkOrderStatus)] ?? String(f.fkOrderStatus);
                 const statusColor = getStatusColor(statusName);
                 const bg = i % 2 === 0 ? "#fff" : GRAY_LIGHT;
 
@@ -441,16 +467,6 @@ export function OrdersPage() {
               })
             )}
           </tbody>
-          <tfoot>
-            <tr style={{ background: NAVY }}>
-              <td colSpan={7} style={{ padding: "9px 10px", color: "#fff", fontWeight: 600, fontSize: 12.5, textAlign: "right" }}>
-                {sorted.length} order{sorted.length !== 1 ? "s" : ""} total
-              </td>
-              <td style={{ padding: "9px 10px", color: GOLD, fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>
-                {formatCurrency(filteredTotal)}
-              </td>
-            </tr>
-          </tfoot>
         </table>
       </div>
     </div>

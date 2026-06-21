@@ -243,7 +243,7 @@ export function SalesPage() {
   if (ordersQ.isLoading) {
     return (
       <div style={{ padding: 40, textAlign: "center", color: "#8089A0", fontSize: 14 }}>
-        Loading sales data…
+        Loading additional invoiced records…
       </div>
     );
   }
